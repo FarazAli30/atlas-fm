@@ -1,0 +1,22 @@
+[package]
+name = "atlas-core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "atlas_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+walkdir = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
+blake3 = { version = "1", features = ["pure"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,2 @@
+-keep class com.atlas.fm.Native { *; }
+-keepclasseswithmembernames class * { native <methods>; }
