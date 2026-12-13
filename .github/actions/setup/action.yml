@@ -16,4 +16,10 @@ runs:
     - name: Build native core
       shell: bash
       working-directory: core
-      run: cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -p 26 -o ../app/src/main/jniLibs build --release
+      env:
+        ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        RUST_BACKTRACE: "1"
+      run: |
+        echo "NDK=$ANDROID_NDK_HOME"; ls "$ANDROID_NDK_HOME" | head -3
+        cargo ndk --version
+        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -p 26 -o ../app/src/main/jniLibs build --release
