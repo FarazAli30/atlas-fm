@@ -1,0 +1,30 @@
+name: setup
+description: Toolchains and native build
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with: { distribution: temurin, java-version: "17" }
+    - uses: dtolnay/rust-toolchain@stable
+      with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
+    - uses: Swatinem/rust-cache@v2
+      with: { workspaces: core }
+    - uses: taiki-e/install-action@v2
+      with: { tool: cargo-ndk }
+    - uses: gradle/actions/setup-gradle@v4
+      with: { gradle-version: "8.9" }
+    - name: Install NDK
+      shell: bash
+      run: |
+        SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+        SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+        [ -x "$SM" ] || SM="$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager | head -1)"
+        yes | "$SM" --licenses >/dev/null || true
+        "$SM" --install "ndk;27.2.12479018" >/dev/null
+        echo "ANDROID_NDK_HOME=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
+    - name: Build native core
+      shell: bash
+      working-directory: core
+      run: |
+        ls "$ANDROID_NDK_HOME" | head -3
+        cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 --platform 26 -o ../app/src/main/jniLibs build --release
