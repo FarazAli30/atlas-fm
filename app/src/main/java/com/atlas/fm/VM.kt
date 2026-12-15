@@ -300,10 +300,11 @@ class VM(a: Application) : AndroidViewModel(a) {
     private suspend fun input(i: Item): InputStream = if (i.rem) rem(RP.id(i.path)).read(RP.path(i.path)) else i.file.inputStream()
     private suspend fun taken(d: String): Set<String> = if (RP.isRem(d)) rem(RP.id(d)).list(RP.path(d)).map { it.name }.toSet() else File(d).list()?.toSet() ?: emptySet()
     private suspend fun mk(d: String, n: String) { if (RP.isRem(d)) rem(RP.id(d)).mkdir(RP.join(RP.path(d), n)) else File(d, n).mkdirs() }
-    private suspend fun xcopy(i: Item, d: String, p: Prog, name: String = Fs.uniqName(taken(d), i.name)) {
+    private suspend fun xcopy(i: Item, d: String, p: Prog, name: String? = null) {
         if (!currentCoroutineContext().isActive) throw CancellationException()
-        val sub = if (RP.isRem(d)) RP.make(RP.id(d), RP.join(RP.path(d), name)) else File(d, name).path
-        if (i.dir) { mk(d, name); ls(i).forEach { xcopy(it, sub, p, it.name) } }
+        val resolvedName = name ?: Fs.uniqName(taken(d), i.name)
+        val sub = if (RP.isRem(d)) RP.make(RP.id(d), RP.join(RP.path(d), resolvedName)) else File(d, resolvedName).path
+        if (i.dir) { mk(d, resolvedName); ls(i).forEach { xcopy(it, sub, p, it.name) } }
         else input(i).use { ins ->
             val cs = object : java.io.FilterInputStream(ins) {
                 override fun read(b: ByteArray, o: Int, l: Int) = super.read(b, o, l).also { if (it > 0) p.tick(it.toLong()) }
