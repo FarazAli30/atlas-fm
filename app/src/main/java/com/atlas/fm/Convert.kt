@@ -16,7 +16,8 @@ import kotlin.coroutines.*
 
 /** Offline conversion using only Android APIs and Media3. */
 object Convert {
-    fun targets(i: Item): List<String> = when {
+    fun targets(i: Item): List<String> = (own(i) + Exts.targets(i)).distinct()
+    private fun own(i: Item): List<String> = when {
         i.dir || i.arc -> emptyList()
         i.ext in IMG -> listOf("jpg", "png", "webp", "pdf") - i.ext
         i.ext in VID -> listOf("mp4", "m4a")
@@ -39,6 +40,12 @@ object Convert {
         if (e == "pdf") return@withContext pages(src, Fs.uniq(dir, "$base pages"), to)
         val out = Fs.uniq(dir, "$base.$to")
         try {
+            val item = Fs.item(src)
+            if (to !in own(item)) {
+                val x = Exts.active().firstOrNull { to in it.targets(item) } ?: error("Unsupported conversion")
+                check(x.convert(c, item, src, to, out)) { "Conversion failed" }
+                return@withContext out
+            }
             when {
                 e in VID || e in AUD -> media(c, src, out, to == "m4a")
                 e in IMG -> image(src, out, to)
@@ -143,7 +150,7 @@ object Convert {
     private fun repack(c: Context, src: File, out: File) {
         val tmp = File(c.cacheDir, "repack-${System.nanoTime()}").apply { mkdirs() }
         try {
-            check(Native.sf(false) { Native.extract(src.path, tmp.path) }) { "Cannot read archive" }
+            check(Native.aext(src.path, tmp.path)) { "Cannot read archive" }
             Fs.zip(tmp.listFiles()!!.toList(), out)
         } finally { tmp.deleteRecursively() }
     }

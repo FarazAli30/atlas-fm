@@ -1,6 +1,6 @@
 [package]
 name = "atlas-core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [lib]
@@ -14,6 +14,10 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1"
 blake3 = { version = "1", features = ["pure"] }
+sevenz-rust = { version = "0.6", default-features = false }
+
+[dev-dependencies]
+sevenz-rust = { version = "0.6", features = ["compress"] }
 
 [profile.release]
 opt-level = "z"

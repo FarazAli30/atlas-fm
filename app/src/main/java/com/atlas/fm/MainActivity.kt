@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.viewModels
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
@@ -23,9 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
+    private val vmm: VM by viewModels()
+    override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0 && vmm.key(e)) return true
+        return super.dispatchKeyEvent(e)
+    }
     private fun has() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     private fun ask() {
         if (Build.VERSION.SDK_INT >= 30) startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
@@ -34,13 +39,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge()
         setContent {
-            val vm: VM = viewModel(); var ok by remember { mutableStateOf(has()) }; val lo = LocalLifecycleOwner.current
+            val vm: VM = vmm; var ok by remember { mutableStateOf(has()) }; val lo = LocalLifecycleOwner.current
             DisposableEffect(lo) {
                 val ob = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) ok = has(); if (e == Lifecycle.Event.ON_STOP) vm.relock() }
                 lo.lifecycle.addObserver(ob); onDispose { lo.lifecycle.removeObserver(ob) }
             }
             LaunchedEffect(ok) { if (ok) vm.refresh() }
-            AtlasTheme(vm.theme) { Surface(Modifier.fillMaxSize()) { if (ok) Root(vm) else Perm { ask() } } }
+            AtlasTheme(vm.theme, vm.custom) { Surface(Modifier.fillMaxSize()) { if (ok) Root(vm) else Perm { ask() } } }
         }
     }
 }

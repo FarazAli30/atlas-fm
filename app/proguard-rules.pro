@@ -1,2 +1,21 @@
 -keep class com.atlas.fm.Native { *; }
 -keepclasseswithmembernames class * { native <methods>; }
+-keep class com.jcraft.jsch.** { *; }
+-keep class jcifs.** { *; }
+-keep class com.github.junrar.** { *; }
+-keep class org.bouncycastle.jce.provider.BouncyCastleProvider { *; }
+-keep class org.apache.commons.net.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**
+-dontwarn org.ietf.jgss.**
+-dontwarn java.lang.management.**
+-dontwarn sun.**
+-dontwarn com.sun.**
+-dontwarn org.apache.log4j.**
+-dontwarn org.slf4j.impl.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn com.jcraft.jsch.**
+-dontwarn jcifs.**
+-dontwarn javax.servlet.**
+-dontwarn org.apache.commons.logging.**
