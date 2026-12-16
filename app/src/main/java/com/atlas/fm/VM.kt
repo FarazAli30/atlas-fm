@@ -115,8 +115,14 @@ class VM(a: Application) : AndroidViewModel(a) {
         return parts.takeLast(4).map { it to Fs.list(it, hidden, sort, asc) }
     }
 
-    private fun arcEntries(a: String) = cache.getOrPut(a) {
-        Native.lines(Native.alist(a)).mapNotNull { l -> val s = l.split('\t'); if (s.size < 3) null else Triple(s[0], s[1].toLongOrNull() ?: 0L, s[2] == "1") }
+    var arcAsk by mutableStateOf<String?>(null)
+    var contentMode by mutableStateOf(false)
+    fun arcPassword(a: String, pw: String) { Native.pw[a] = pw; cache.remove(a); arcAsk = null; refresh() }
+    private fun arcEntries(a: String): List<Triple<String, Long, Boolean>> {
+        cache[a]?.let { return it }
+        val l = Native.lines(Native.alist(a)).mapNotNull { x -> val s = x.split('\t'); if (s.size < 3) null else Triple(s[0], s[1].toLongOrNull() ?: 0L, s[2] == "1") }
+        if (l.isEmpty() && Native.needsPw(Native.lastErr)) arcAsk = a else cache[a] = l
+        return l
     }
     private fun arc(p: String): List<Item> {
         val a = p.substringBefore("!/"); val i = p.substringAfter("!/").trim('/'); val pre = if (i.isEmpty()) "" else "$i/"
@@ -148,12 +154,13 @@ class VM(a: Application) : AndroidViewModel(a) {
 
     fun load(t: Tb) {
         t.lj?.cancel()
-        val p = t.path; val v = t.view; val ex = t.exp.toList(); val isA = p.contains("!/"); val isR = RP.isRem(p)
+        val p = t.path; val v = t.view; val ex = t.exp.toList(); val isA = p.contains("!/"); val isR = RP.isRem(p); val isV = inVault(p)
         t.lj = viewModelScope.launch {
             if (isR) t.loading = true
             try {
                 val r = withContext(Dispatchers.IO) {
-                    if (isR) Triple(ritems(p, withTimeout(60_000) { rem(RP.id(p)).list(RP.path(p)) }), emptyList(), emptyList())
+                    if (isV) Triple(vitems(p), emptyList(), emptyList())
+                    else if (isR) Triple(ritems(p, withTimeout(60_000) { rem(RP.id(p)).list(RP.path(p)) }), emptyList(), emptyList())
                     else Triple(
                         if (isA) arc(p) else Fs.list(p, hidden, sort, asc),
                         if (v == V.Miller && !isA) miller(p) else emptyList(),
@@ -161,13 +168,45 @@ class VM(a: Application) : AndroidViewModel(a) {
                     )
                 }
                 if (t.path == p) { t.items = r.first; t.cols = r.second; t.tree = r.third }
-            } catch (e: CancellationException) { throw e } catch (e: Throwable) { msg = if (isR) "Remote: " + (e.message ?: "failed") else "Cannot open folder" }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { msg = if (isR) "Remote: " + (e.message ?: "failed") else if (isV) (e.message ?: "Vault error") else "Cannot open folder" }
             finally { if (t.path == p) t.loading = false }
         }
     }
 
     fun refresh() { panes.forEach { pn -> pn.tabs.forEach { load(it) } } }
+    private val vroots = HashMap<Long, String>()
+    private val vparent = HashMap<String, String>()
+    fun vaultProfile(): String = st.get("vprof").ifEmpty { java.util.UUID.randomUUID().toString().also { st.put("vprof", it) } }
+    fun openVault(i: Item, pw: String) {
+        viewModelScope.launch {
+            val r = withContext(Dispatchers.IO) { Native.sf("!ERR\tnative") { Native.vaultOpen(i.path, pw, vaultProfile()) } }
+            if (Native.isErr(r)) msg = if (Native.lastErr.contains("wrong_password")) "Wrong password" else "Cannot open vault: " + Native.lastErr
+            else { val sid = r.toLong(); vroots[sid] = i.path; go("vlt://$sid/") }
+        }
+    }
+    fun lockFolder(i: Item, pw: String) {
+        if (pw.length < 12) { msg = "Use at least 12 characters"; return }
+        msg = "Encrypting ${i.name}…"
+        io { val r = Native.sf("!ERR\tnative") { Native.vaultProtect(i.path, pw, vaultProfile()) }; if (Native.isErr(r)) error("Vault failed: " + Native.lastErr) }
+    }
+    fun closeVault(sid: Long) { Native.sf("") { Native.vaultClose(sid) }; val r = vroots.remove(sid); panes.flatMap { it.tabs }.filter { it.path.startsWith("vlt://$sid/") }.forEach { t -> go(r?.let { File(it).parent } ?: root, t) } }
+    fun restoreVault(sid: Long) {
+        val folder = vroots[sid]?.let { File(it).parent } ?: root
+        io("Vault decrypted") { val r = Native.sf("!ERR\tnative") { Native.vaultRestore(sid) }; if (Native.isErr(r)) error("Restore failed: " + Native.lastErr) }
+        vroots.remove(sid); panes.flatMap { it.tabs }.filter { it.path.startsWith("vlt://$sid/") }.forEach { t -> go(folder, t) }
+    }
+    fun inVault(p: String = tab.path) = p.startsWith("vlt://")
+    private fun vsid(p: String) = p.removePrefix("vlt://").substringBefore('/').toLongOrNull() ?: 0L
+    private fun vid(p: String) = p.removePrefix("vlt://").substringAfter('/', "")
+    private fun vitems(p: String): List<Item> {
+        val r = Native.sf("!ERR\tnative") { Native.vaultList(vsid(p), vid(p)) }
+        if (Native.isErr(r)) error("Vault locked")
+        return Fs.sorted(Native.lines(r).mapNotNull { l -> val f = l.split('\t'); if (f.size < 5) null else {
+            val path = "vlt://${vsid(p)}/${f[0]}"; vparent[path] = p
+            Item(path, f[1], f[2] == "1", f[3].toLongOrNull() ?: 0, (f[4].toLongOrNull() ?: 0).let { if (it < 100_000_000_000L) it * 1000 else it }) } }, sort, asc)
+    }
     fun parent(p: String): String? = when {
+        inVault(p) -> if (vid(p).isEmpty()) vroots[vsid(p)]?.let { File(it).parent } else vparent[p]
         RP.isRem(p) -> RP.parent(p) ?: root
         !p.contains("!/") -> File(p).parent
         else -> { val a = p.substringBefore("!/"); val i = p.substringAfter("!/").trimEnd('/'); if (i.isEmpty()) File(a).parent else "$a!/" + i.substringBeforeLast('/', "") }
@@ -177,18 +216,19 @@ class VM(a: Application) : AndroidViewModel(a) {
         blocked().firstOrNull { p == it || p.startsWith("$it/") }?.let { ask = it; return }
         if (push && p != t.path) { t.back.add(t.path); t.fwd.clear() }
         t.job?.cancel(); t.busy = false; t.path = p; t.q = ""; t.results = null; t.sel.clear(); load(t)
-        if (!p.contains("!/") && !RP.isRem(p)) st.visit(p)
+        if (!p.contains("!/") && !RP.isRem(p) && !inVault(p)) st.visit(p)
     }
     fun unlock(pw: String) { val p = ask ?: return; if (st.check(p, pw)) { unl.add(p); ask = null; go(p) } else msg = "Wrong password" }
     fun back() { val t = tab; t.back.removeLastOrNull()?.let { t.fwd.add(t.path); go(it, t, false) } }
     fun fwd() { val t = tab; t.fwd.removeLastOrNull()?.let { t.back.add(t.path); go(it, t, false) } }
     fun up() { parent(tab.path)?.let { go(it) } }
 
-    fun previewable(i: Item) = !i.dir && (i.ext in IMG || i.ext in VID || i.ext in AUD || i.ext in TXT || i.ext == "pdf" || i.ext == "apk" || Exts.preview(i) != null || i.arc)
+    fun previewable(i: Item) = !i.dir && !i.vault && (i.ext in IMG || i.ext in VID || i.ext in AUD || i.ext in TXT || i.ext == "pdf" || i.ext == "apk" || Exts.preview(i) != null || i.arc)
     fun quick(i: Item) { pvList = all().filter { previewable(it) }; pv = i }
     fun tap(i: Item, c: Context) {
         if (tab.sel.isNotEmpty()) { hold(i); return }
         when {
+            i.vault -> dlg = D.Vault(i)
             i.dir -> go(i.path)
             !i.arc && !i.rem && Fs.isArc(i.name) && i.ext != "apk" -> go(i.path + "!/")
             previewable(i) -> quick(i)
@@ -212,7 +252,16 @@ class VM(a: Application) : AndroidViewModel(a) {
         if (q.isBlank()) { t.results = null; return }
         t.results = t.items.filter { it.name.contains(q.trim(), true) }
         val base = t.path
-        if (RP.isRem(base)) return
+        if (RP.isRem(base) || inVault(base)) return
+        if (contentMode && !base.contains("!/")) {
+            t.results = emptyList(); t.busy = true
+            t.job = viewModelScope.launch {
+                delay(350)
+                val r = withContext(Dispatchers.IO) { Native.lines(Native.sf("") { Native.contentSearch(base, q.trim(), 300) }).map { Fs.item(File(it)) } }
+                if (t.q == q && t.path == base) { t.results = r; t.busy = false }
+            }
+            return
+        }
         if (base.contains("!/")) { t.results = arcSearch(base, q.trim()); return }
         val h = hidden; val skip = blocked(); t.busy = true
         t.job = viewModelScope.launch {
@@ -229,7 +278,7 @@ class VM(a: Application) : AndroidViewModel(a) {
     fun tag(p: String, c: Int) { st.tag(p, c); tags = st.tags() }
     fun lock(p: String, pw: String) { st.lock(p, pw); locks = st.locks() }
     fun relock() {
-        unl.clear()
+        unl.clear(); vroots.keys.toList().forEach { closeVault(it) }
         panes.flatMap { it.tabs }.forEach { t -> t.results = null; t.q = ""; if (locks.any { t.path == it || t.path.startsWith("$it/") }) { t.path = root; t.back.clear(); t.fwd.clear(); t.sel.clear(); load(t) } }
     }
     fun unlockFolder(p: String) { if (p !in unl) { msg = "Open the folder with its password first"; return }; st.unlock(p); locks = st.locks() }
@@ -300,11 +349,10 @@ class VM(a: Application) : AndroidViewModel(a) {
     private suspend fun input(i: Item): InputStream = if (i.rem) rem(RP.id(i.path)).read(RP.path(i.path)) else i.file.inputStream()
     private suspend fun taken(d: String): Set<String> = if (RP.isRem(d)) rem(RP.id(d)).list(RP.path(d)).map { it.name }.toSet() else File(d).list()?.toSet() ?: emptySet()
     private suspend fun mk(d: String, n: String) { if (RP.isRem(d)) rem(RP.id(d)).mkdir(RP.join(RP.path(d), n)) else File(d, n).mkdirs() }
-    private suspend fun xcopy(i: Item, d: String, p: Prog, name: String? = null) {
+    private suspend fun xcopy(i: Item, d: String, p: Prog, name: String = Fs.uniqName(taken(d), i.name)) {
         if (!currentCoroutineContext().isActive) throw CancellationException()
-        val resolvedName = name ?: Fs.uniqName(taken(d), i.name)
-        val sub = if (RP.isRem(d)) RP.make(RP.id(d), RP.join(RP.path(d), resolvedName)) else File(d, resolvedName).path
-        if (i.dir) { mk(d, resolvedName); ls(i).forEach { xcopy(it, sub, p, it.name) } }
+        val sub = if (RP.isRem(d)) RP.make(RP.id(d), RP.join(RP.path(d), name)) else File(d, name).path
+        if (i.dir) { mk(d, name); ls(i).forEach { xcopy(it, sub, p, it.name) } }
         else input(i).use { ins ->
             val cs = object : java.io.FilterInputStream(ins) {
                 override fun read(b: ByteArray, o: Int, l: Int) = super.read(b, o, l).also { if (it > 0) p.tick(it.toLong()) }
@@ -315,9 +363,12 @@ class VM(a: Application) : AndroidViewModel(a) {
     private suspend fun xdel(i: Item) { if (i.rem) rem(RP.id(i.path)).delete(RP.path(i.path), i.dir) else { Native.del(i.file); Unit } }
     private fun sizeOf(i: Item) = if (i.dir && !i.rem) Native.sf(-1L) { Native.dirSize(i.path) }.coerceAtLeast(0) else i.size
 
-    fun transfer(src: List<Item>, dest: String, move: Boolean) {
+    fun transfer(src: List<Item>, dest: String, move: Boolean, policy: Int = -1) {
         val c = src.filter { !it.arc }
         if (dest.contains("!/") || c.isEmpty()) return
+        if (dest.contains("/.atlas-vault-")) { msg = "Open the vault first, then paste into it"; return }
+        if (inVault(dest) || c.any { inVault(it.path) }) { vaultTransfer(c, dest, move); return }
+        if (policy < 0 && !RP.isRem(dest)) { val hit = c.filter { File(dest, it.name).exists() && File(dest, it.name).path != it.path }.map { it.name }; if (hit.isNotEmpty()) { dlg = D.Conflict(c, dest, move, hit); return } }
         if (c.any { it.dir && (dest == it.path || dest.startsWith(it.path + "/")) }) { msg = "Cannot put a folder inside itself"; return }
         val p = Prog(if (move) "Moving" else "Copying"); prog = p
         p.job = viewModelScope.launch {
@@ -328,7 +379,9 @@ class VM(a: Application) : AndroidViewModel(a) {
                     for (i in c) {
                         ensureActive()
                         if (!i.rem && !RP.isRem(dest)) {
-                            val t = Fs.uniq(File(dest), i.name)
+                            val t0 = File(dest, i.name)
+                            if (t0.exists() && t0.path != i.path) { if (policy == 2) continue; if (policy == 1) Native.del(t0) }
+                            val t = if (policy == 1 && t0.path != i.path) t0 else Fs.uniq(File(dest), i.name)
                             if (move) { if (!i.file.renameTo(t)) { Fs.pcopy(i.file, t) { p.tick(it) }; Native.del(i.file) }; mv.add(t to i.file) }
                             else Fs.pcopy(i.file, t) { p.tick(it) }
                         } else { xcopy(i, dest, p); if (move) xdel(i) }
@@ -341,9 +394,24 @@ class VM(a: Application) : AndroidViewModel(a) {
         }
         if (move) clip = emptyList()
     }
+    private fun vaultTransfer(c: List<Item>, dest: String, move: Boolean) {
+        io(if (move) "Done" else "Done") {
+            if (inVault(dest)) {
+                check(c.none { inVault(it.path) || it.rem }) { "Copy out of the vault first" }
+                val r = Native.sf("!ERR\tnative") { Native.vaultImport(vsid(dest), c.joinToString("\n") { it.path }, vid(dest)) }
+                if (Native.isErr(r)) error("Import failed: " + Native.lastErr)
+                if (move) c.forEach { Native.del(it.file) }
+            } else {
+                check(!RP.isRem(dest)) { "Export to a local folder" }
+                c.forEach { i -> if (i.dir) { val t = Fs.uniq(File(dest), i.name); val r = Native.sf("!ERR\tnative") { Native.vaultExport(vsid(i.path), vid(i.path), t.path) }; if (Native.isErr(r)) error("Export failed: " + Native.lastErr) }
+                    else { val t = Fs.uniq(File(dest), i.name); val r = Native.sf("!ERR\tnative") { Native.vaultExport(vsid(i.path), vid(i.path), t.path) }; if (Native.isErr(r)) error("Export failed: " + Native.lastErr) } }
+            }
+        }
+        if (move) clip = emptyList()
+    }
     fun paste() = transfer(clip, tab.path, cut)
     fun drop(paths: List<String>, dest: String) {
-        val l = paths.map { p -> if (RP.isRem(p)) all().plus(shelf).firstOrNull { it.path == p } ?: Item(p, p.substringAfterLast('/'), false, 0, 0) else Fs.item(File(p)) }
+        val l = paths.map { p -> if (RP.isRem(p) || inVault(p)) all().plus(shelf).firstOrNull { it.path == p } ?: Item(p, p.substringAfterLast('/'), false, 0, 0) else Fs.item(File(p)) }
         val same = !RP.isRem(dest) && l.none { it.rem }
         transfer(l.filter { it.path.substringBeforeLast('/') != dest }, dest, same)
     }
@@ -356,7 +424,9 @@ class VM(a: Application) : AndroidViewModel(a) {
         }
     }
     fun copySys(l: List<Item>) { clip = l; cut = false; Fs.sysClip(app, l.filter { !it.rem && !it.arc }.map { it.file }) }
+    private fun noVault() = inVault().also { if (it) msg = "Not supported inside a vault — copy out, or restore the folder" }
     fun del(l: List<Item>, permanent: Boolean = false) {
+        if (noVault()) return
         io("Deleted") {
             val tr = File(trash).apply { mkdirs() }; val mv = mutableListOf<Pair<File, File>>()
             l.forEach { i ->
@@ -371,7 +441,8 @@ class VM(a: Application) : AndroidViewModel(a) {
         }
         tab.sel.clear()
     }
-    fun rename(i: Item, n: String) = io("Renamed") {
+    fun rename(i: Item, n: String) { if (!noVault()) rename0(i, n) }
+    private fun rename0(i: Item, n: String) = io("Renamed") {
         valid(n)
         if (i.rem) { val d = RP.path(i.path).substringBeforeLast('/'); rem(RP.id(i.path)).rename(RP.path(i.path), "$d/$n".replace("//", "/")); return@io }
         val t = File(i.file.parentFile, n)
@@ -387,6 +458,7 @@ class VM(a: Application) : AndroidViewModel(a) {
         undo.addLast("Rename" to { l.forEach { (a, b) -> if (!a.exists()) b.renameTo(a) } })
     }
     fun create(n: String, dir: Boolean) {
+        if (noVault()) return
         val d = tab.path
         io("Created") { valid(n); if (RP.isRem(d)) { val r = rem(RP.id(d)); val q = RP.join(RP.path(d), n); if (dir) r.mkdir(q) else r.write(q, "".byteInputStream(), 0) } else { val f = File(d, n); check(!f.exists()) { "Name exists" }; if (dir) f.mkdirs() else f.createNewFile() } }
     }
@@ -411,6 +483,8 @@ class VM(a: Application) : AndroidViewModel(a) {
 
     suspend fun real(i: Item): File = withContext(Dispatchers.IO) {
         when {
+            inVault(i.path) -> File(app.cacheDir, "vlt/${vsid(i.path)}/${i.path.hashCode()}/${i.name}").also { f -> f.parentFile!!.mkdirs(); f.delete()
+                val r = Native.sf("!ERR\tnative") { Native.vaultExport(vsid(i.path), vid(i.path), f.path) }; if (Native.isErr(r)) error("Vault export failed: " + Native.lastErr) }
             i.rem -> File(app.cacheDir, "rem/${RP.id(i.path)}/${i.path.hashCode()}/${i.name}").also { f ->
                 if (!f.exists() || (i.size > 0 && f.length() != i.size)) { f.parentFile!!.mkdirs(); rem(RP.id(i.path)).read(RP.path(i.path)).use { s -> f.outputStream().use { s.copyTo(it) } } }
             }
@@ -440,7 +514,7 @@ class VM(a: Application) : AndroidViewModel(a) {
     }
 
     init {
-        Exts.init(a, st)
+        Exts.init(a, st); Fs.profile = vaultProfile()
         val rs = b("restore", true) && st.session.isNotEmpty() && restore(st.session)
         if (!rs) { panes.add(Pane().apply { tabs.add(Tb(root, V.valueOf(st.view))) }); refresh() }
         viewModelScope.launch { snapshotFlow { sess() }.debounce(700).collect { st.session = it } }

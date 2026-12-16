@@ -12,7 +12,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-data class Item(val path: String, val name: String, val dir: Boolean, val size: Long, val mod: Long, val arc: Boolean = false) {
+data class Item(val path: String, val name: String, val dir: Boolean, val size: Long, val mod: Long, val arc: Boolean = false, val vault: Boolean = false) {
     val file get() = File(path)
     val ext get() = name.substringAfterLast('.', "").lowercase()
     val rem get() = path.startsWith("rem://")
@@ -29,14 +29,36 @@ object Fs {
     fun item(f: File) = Item(f.path, f.name, f.isDirectory, if (f.isDirectory) 0 else f.length(), f.lastModified())
     fun sorted(l: List<Item>, s: Srt, asc: Boolean): List<Item> {
         val c: Comparator<Item> = when (s) {
-            Srt.Name -> compareBy { it.name.lowercase() }
+            Srt.Name -> Comparator { a, b -> natural(a.name, b.name) }
             Srt.Size -> compareBy { it.size }
             Srt.Date -> compareBy { it.mod }
             Srt.Type -> compareBy { it.ext }
         }
         return l.sortedWith(compareBy<Item> { !it.dir }.then(if (asc) c else c.reversed()))
     }
-    fun list(p: String, hid: Boolean, s: Srt, asc: Boolean) = sorted(File(p).listFiles()?.filter { hid || !it.name.startsWith(".") }?.map { item(it) } ?: emptyList(), s, asc)
+    /** Natural order: file2 < file10 (translated from Atlas). */
+    fun natural(a: String, b: String): Int {
+        var i = 0; var j = 0
+        while (i < a.length && j < b.length) {
+            if (a[i].isDigit() && b[j].isDigit()) {
+                var x = i; while (x < a.length && a[x].isDigit()) x++
+                var y = j; while (y < b.length && b[y].isDigit()) y++
+                val da = a.substring(i, x).trimStart('0'); val db = b.substring(j, y).trimStart('0')
+                if (da.length != db.length) return da.length - db.length
+                val c = da.compareTo(db); if (c != 0) return c
+                i = x; j = y
+            } else {
+                val c = a[i].lowercaseChar().compareTo(b[j].lowercaseChar()); if (c != 0) return c
+                i++; j++
+            }
+        }
+        return (a.length - i) - (b.length - j)
+    }
+    var profile = ""
+    fun list(p: String, hid: Boolean, s: Srt, asc: Boolean) = sorted(File(p).listFiles()?.mapNotNull { f ->
+        if (f.name.startsWith(".atlas-vault-")) { if (f.isDirectory) Item(f.path, Native.sf("") { Native.vaultName(f.path, profile) }.ifEmpty { "Private vault" }, true, 0, f.lastModified(), false, true) else null }
+        else if (hid || !f.name.startsWith(".")) item(f) else null
+    } ?: emptyList(), s, asc)
     fun walk(r: String, q: String, hid: Boolean, skip: Set<String>) = File(r).walkTopDown()
         .onEnter { it.path == r || (it.name != ".AtlasTrash" && (hid || !it.name.startsWith(".")) && it.path !in skip) }
         .filter { it.path != r && it.name.contains(q, true) && (hid || !it.name.startsWith(".")) }.take(300).map { item(it) }.toList()
@@ -75,7 +97,7 @@ object Fs {
         return "%.1f %cB".format(v, "KMGT"[i])
     }
     fun date(t: Long): String = if (t <= 0) "" else java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(t)
-    private val ARCS = listOf(".zip", ".jar", ".apk", ".tar", ".tgz", ".tar.gz", ".7z", ".rar", ".iso", ".cbz")
+    private val ARCS = listOf(".zip", ".jar", ".apk", ".tar", ".tgz", ".tar.gz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst", ".tzst", ".7z", ".rar", ".iso", ".cbz")
     fun isArc(n: String) = n.lowercase().let { l -> ARCS.any { l.endsWith(it) } }
     fun mime(f: File) = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
     fun uri(c: Context, f: File) = FileProvider.getUriForFile(c, c.packageName + ".fp", f)

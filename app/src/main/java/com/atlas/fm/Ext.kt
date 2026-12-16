@@ -33,7 +33,7 @@ interface Ext {
 object Exts {
     val en = mutableStateMapOf<String, Boolean>()
     val decl = mutableStateListOf<Ext>()
-    val first: List<Ext> = listOf(DocPrev, PandocExt, OpusExt, IconExt, ThumbExt, CloudExt, NetExt)
+    val first: List<Ext> = listOf(DocPrev, PandocExt, OpusExt, AtlasConv, IconExt, ThumbExt, CloudExt, NetExt)
     val all: List<Ext> get() = first + decl
     private lateinit var st: Store
     private lateinit var ctx: Context
@@ -100,6 +100,17 @@ object OpusExt : Ext {
     override val id = "opus"; override val name = "Opus & lossless audio"; override val desc = "Convert audio/video soundtracks to Opus, FLAC and WAV"
     override fun targets(i: Item) = if (!i.dir && !i.arc && (i.ext in AUD || i.ext in VID)) Audio.targets(i.ext) else emptyList()
     override suspend fun convert(c: Context, i: Item, f: File, to: String, out: File) = withContext(Dispatchers.IO) { Audio.convert(c, f, to, out); true }
+}
+
+object AtlasConv : Ext {
+    override val id = "atlasconv"; override val name = "Atlas native converters"; override val desc = "Images, PDF/Office documents, subtitles, e-books, vectors, FLAC/PCM via the Atlas Rust core"
+    private val memo = HashMap<String, List<String>>()
+    override fun targets(i: Item) = if (i.dir || i.arc || i.rem || !Native.ok || i.path.startsWith("vlt://")) emptyList() else memo.getOrPut(i.path + i.mod) { Native.lines(Native.sf("") { Native.convOptions(i.path) }).map { it.substringBefore('\t') } }
+    override suspend fun convert(c: Context, i: Item, f: File, to: String, out: File) = withContext(Dispatchers.IO) {
+        val r = Native.sf("!ERR\tnative") { Native.convRun(f.path, to, out.parent ?: "") }
+        if (Native.isErr(r)) throw Exception(Native.lastErr.ifEmpty { "Conversion failed" })
+        val o = File(r); o == out || o.renameTo(out) || run { o.copyTo(out, true); o.delete(); true }
+    }
 }
 
 object ThumbExt : Ext {

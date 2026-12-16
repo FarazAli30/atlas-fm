@@ -18,11 +18,62 @@ object Native {
     @JvmStatic external fun junk(root: String): String
     @JvmStatic external fun treemap(p: String): String
     @JvmStatic external fun pdel(p: String): Boolean
+    @JvmStatic external fun atlasInit(home: String, config: String, data: String, cache: String, trash: String): String
+    @JvmStatic external fun aArcList(p: String, inner: String, pw: String): String
+    @JvmStatic external fun aArcExtract(p: String, inner: String, dest: String, pw: String): String
+    @JvmStatic external fun aArcExtractAll(p: String, dest: String, pw: String): String
+    @JvmStatic external fun contentSearch(root: String, q: String, n: Int): String
+    @JvmStatic external fun rank(q: String, items: String): String
+    @JvmStatic external fun highlight(t: String, ext: String): String
+    @JvmStatic external fun convOptions(p: String): String
+    @JvmStatic external fun convRun(p: String, ext: String, outDir: String): String
+    @JvmStatic external fun vaultProtect(src: String, pw: String, profile: String): String
+    @JvmStatic external fun vaultOpen(root: String, pw: String, profile: String): String
+    @JvmStatic external fun vaultName(root: String, profile: String): String
+    @JvmStatic external fun vaultList(sid: Long, parent: String): String
+    @JvmStatic external fun vaultExport(sid: Long, id: String, dest: String): String
+    @JvmStatic external fun vaultImport(sid: Long, paths: String, parent: String): String
+    @JvmStatic external fun vaultRestore(sid: Long): String
+    @JvmStatic external fun vaultClose(sid: Long): String
+    val pw = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile var lastErr = ""
+    fun isErr(s: String) = s.startsWith("!ERR").also { if (it) lastErr = s.substringAfter('\t', "") }
+    fun needsPw(e: String) = e.contains("assword", true) || e.contains("encrypted", true)
     fun <T> sf(d: T, b: () -> T): T = if (ok) runCatching(b).getOrDefault(d) else d
     private fun rar(p: String) = p.endsWith(".rar", true)
-    fun alist(p: String) = if (rar(p)) Rar.list(p) else sf("") { archiveList(p) }
-    fun aext(p: String, d: String) = if (rar(p)) Rar.extract(p, d) else sf(false) { extract(p, d) }
-    fun aone(p: String, e: String, o: String) = if (rar(p)) Rar.one(p, e, o) else sf(false) { extractOne(p, e, o) }
+    private fun flat(p: String, w: String, dir: String, depth: Int, o: StringBuilder): Boolean {
+        val r = sf("!ERR\tnative") { aArcList(p, dir, w) }
+        if (isErr(r)) return false
+        for (l in lines(r)) {
+            val f = l.split('\t'); if (f.size < 3) continue
+            val full = if (dir.isEmpty()) f[0] else "$dir/${f[0]}"
+            o.append(if (f[2] == "true") "$full/\t0\t1\n" else "$full\t${f[1]}\t0\n")
+            if (f[2] == "true" && depth < 24 && !flat(p, w, full, depth + 1, o)) return false
+        }
+        return true
+    }
+    fun alist(p: String): String {
+        if (rar(p)) return Rar.list(p)
+        val w = pw[p] ?: ""
+        if (w.isEmpty()) { val own = sf("") { archiveList(p) }; if (own.isNotEmpty()) return own }
+        lastErr = ""
+        val o = StringBuilder(); return if (flat(p, w, "", 0, o)) o.toString() else ""
+    }
+    fun aext(p: String, d: String): Boolean {
+        if (rar(p)) return Rar.extract(p, d)
+        val w = pw[p] ?: ""
+        if (w.isEmpty() && sf(false) { extract(p, d) }) return true
+        return !isErr(sf("!ERR\tnative") { aArcExtractAll(p, d, w) })
+    }
+    fun aone(p: String, e: String, o: String): Boolean {
+        if (rar(p)) return Rar.one(p, e, o)
+        val w = pw[p] ?: ""
+        if (w.isEmpty() && sf(false) { extractOne(p, e, o) }) return true
+        return !isErr(sf("!ERR\tnative") { aArcExtract(p, e, o, w) })
+    }
+    fun ranked(q: String, l: List<String>): List<Int> =
+        if (!ok || q.isBlank()) l.indices.filter { q.isBlank() || fzy(q, l[it]) } else sf(l.indices.filter { fzy(q, l[it]) }) { rank(q, l.joinToString("\n") { it.replace('\n', ' ') }).split(',').mapNotNull { it.toIntOrNull() } }
+    private fun fzy(q: String, s: String): Boolean { var i = 0; for (c in s.lowercase()) if (i < q.length && c == q[i].lowercaseChar()) i++; return i == q.length }
     fun idxCount() = sf(0) { indexCount().toInt() }
     fun del(f: File) = sf(false) { pdel(f.path) } || f.deleteRecursively()
     fun lines(s: String) = s.lines().filter { it.isNotEmpty() }

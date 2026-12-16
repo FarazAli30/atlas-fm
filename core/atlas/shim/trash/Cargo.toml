@@ -1,0 +1,4 @@
+[package]
+name = "trash"
+version = "5.4.2"
+edition = "2021"

@@ -1,9 +1,14 @@
 # AtlasFM
-Android file manager: Kotlin + Compose UI, Rust `.so` core (index, search, archives, dupes, junk scan, treemap, fast delete).
+Android file manager: Kotlin + Compose UI, Rust `.so` core (index, search, archives, dupes, junk scan, treemap, fast delete) plus a trimmed vendored copy of the Atlas Rust core (`core/atlas`).
+
+**License: AGPL-3.0-or-later.** This app includes code from https://github.com/neondeex/atlas-filemanager. If you distribute it, publish the corresponding source under the AGPL. See `NOTICE` and `core/atlas/LICENSE-AGPL-3.0`.
 
 Build: `cargo install cargo-ndk && gradle assembleDebug -Prust` (needs NDK + rust android targets).
 CI: push to GitHub; `CI` runs Rust tests and builds the debug APK. Tag `vX.Y.Z` runs `Release`.
 Secrets: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, optional `PLAY_SERVICE_JSON`.
+
+## Atlas-backed (Rust)
+Archives (ZIP, TAR.gz/bz2/xz/zst, 7Z, passwords), encrypted private vaults (Argon2 + ChaCha20-Poly1305), content search, fuzzy ranking, syntax highlighting, native converters. RAR/ISO use the app's own readers. Requires Rust 1.96+.
 
 ## Features
 - Views: Grid / List / Details / Miller / Tree, per tab. Tabs, split panes (long-press a tab and drag), session restore, reopen closed tab, workspace profiles, floating drop zone.

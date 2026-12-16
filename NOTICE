@@ -1,0 +1,5 @@
+AtlasFM
+Contains code derived from Atlas File Manager (https://github.com/neondeex/atlas-filemanager),
+licensed AGPL-3.0-or-later. Vendored under core/atlas/ with modifications: desktop-only modules removed,
+Android shims for `dirs` and `trash`, extra search/convert accessors. Full license: core/atlas/LICENSE-AGPL-3.0.
+Other dependencies keep their own licenses (Apache-2.0 / MIT / LGPL for jcifs-ng and JSch).

@@ -1,11 +1,36 @@
+[workspace]
+members = [".", "atlas/atlas-core", "atlas/atlas-model", "atlas/shim/dirs", "atlas/shim/trash"]
+resolver = "2"
+
+[workspace.dependencies]
+atlas-model = { path = "atlas/atlas-model" }
+anyhow = "1"
+flume = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "sync", "macros", "time", "process"] }
+tracing = "0.1.44"
+dirs = { path = "atlas/shim/dirs" }
+zip = "2"
+
+[workspace.lints.rust]
+[workspace.lints.clippy]
+
 [package]
-name = "atlas-core"
-version = "0.2.0"
+name = "atlas-fm-core"
+version = "0.3.0"
 edition = "2021"
+rust-version = "1.96"
+license = "AGPL-3.0-or-later"
 
 [lib]
 name = "atlas_core"
 crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["sevenz"]
+sevenz = ["atlas-core/sevenz"]
+rar = ["atlas-core/rar"]
 
 [dependencies]
 jni = "0.21"
@@ -15,9 +40,13 @@ tar = "0.4"
 flate2 = "1"
 blake3 = { version = "1", features = ["pure"] }
 sevenz-rust = { version = "0.6", default-features = false }
+atlas-core = { path = "atlas/atlas-core", default-features = false, features = ["provider-host"] }
+atlas-model = { workspace = true }
+anyhow = { workspace = true }
 
 [dev-dependencies]
 sevenz-rust = { version = "0.6", features = ["compress"] }
+tempfile = "3"
 
 [profile.release]
 opt-level = "z"

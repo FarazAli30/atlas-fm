@@ -41,6 +41,8 @@ sealed interface D {
     data class Tag(val i: Item) : D
     data class Wheel(val i: Item) : D
     data class Lck(val i: Item) : D
+    data class Vault(val i: Item) : D
+    data class Conflict(val l: List<Item>, val dest: String, val move: Boolean, val names: List<String>) : D
     data class Del(val l: List<Item>) : D
     data class Ctx(val l: List<Item>) : D
     data class Ring(val l: List<Item>) : D
@@ -77,7 +79,11 @@ sealed interface D {
         is D.Wheel -> ConvWheel(vm, d.i, x)
         is D.Ring -> QuickRing(vm, d.l, x)
         is D.Ctx -> CtxMenu(vm, d.l, x)
-        is D.Lck -> Inp("Set folder password", "", x, true) { vm.lock(d.i.path, it); t.sel.clear() }
+        is D.Lck -> Inp("Vault password (12+ characters)", "", x, true) { vm.lockFolder(d.i, it); t.sel.clear() }
+        is D.Vault -> Inp("Unlock “${d.i.name}”", "", x, true) { vm.openVault(d.i, it) }
+        is D.Conflict -> AlertDialog(x, title = { Text("${d.names.size} item(s) already exist") }, text = { Text(d.names.take(4).joinToString("\n") + if (d.names.size > 4) "\n…" else "") },
+            confirmButton = { TextButton({ x(); vm.transfer(d.l, d.dest, d.move, 1) }) { Text("Replace") } },
+            dismissButton = { Row { TextButton({ x(); vm.transfer(d.l, d.dest, d.move, 0) }) { Text("Keep both") }; TextButton({ x(); vm.transfer(d.l, d.dest, d.move, 2) }) { Text("Skip") } } })
         is D.Del -> AlertDialog(x, title = { Text(if (d.l.any { it.rem } || d.l.all { it.path.startsWith(vm.trash + "/") } || vm.b("notrash", false)) "Delete ${d.l.size} permanently?" else "Move ${d.l.size} to trash?") },
             confirmButton = { TextButton({ vm.del(d.l); x() }) { Text("Delete") } }, dismissButton = { TextButton(x) { Text("Cancel") } })
         D.Sorting -> AlertDialog(x, confirmButton = { TextButton(x) { Text("Done") } }, title = { Text("Sort by") }, text = {
@@ -97,6 +103,7 @@ sealed interface D {
         null -> {}
     }
     vm.pv?.let { QuickLook(vm, it) { vm.pv = null } }
+    vm.arcAsk?.let { a -> Inp("Archive password", "", { vm.arcAsk = null }, true) { vm.arcPassword(a, it) } }
     vm.ask?.let { Inp("Password", "", { vm.ask = null }, true) { vm.unlock(it) } }
 }
 
@@ -163,11 +170,12 @@ private fun batchName(i: Item, n: Int, pat: String, find: String, rep: String, r
         if (one != null && loc && !one.dir && (one.ext in IMG || one.ext == "pdf")) add("Print…" to { Fs.print(c, one.file) })
         if (one != null && loc && Fs.isArc(one.name)) add("Extract here" to { vm.extract(one.path); vm.tab.sel.clear() })
         if (one != null && loc && one.ext in setOf("zip", "atx")) add("Install as extension" to { vm.installExt(one.file) })
-        if (one != null && one.dir && !arc) { add((if (one.path in vm.favs) "Remove favorite" else "Add favorite") to { vm.fav(one.path) }); add(if (one.path in vm.locks) "Remove lock" to { vm.unlockFolder(one.path) } else "Lock folder (private vault)" to { vm.dlg = D.Lck(one) }) }
+        if (one != null && one.vault) add("Unlock vault…" to { vm.dlg = D.Vault(one) })
+        if (one != null && one.dir && !arc && !one.vault && !vm.inVault()) { add((if (one.path in vm.favs) "Remove favorite" else "Add favorite") to { vm.fav(one.path) }); if (one.path in vm.locks) add("Remove old password lock" to { vm.unlockFolder(one.path) }); add("Encrypt as private vault…" to { vm.dlg = D.Lck(one) }) }
         if (one != null) { add("Copy path" to { cb.setPrimaryClip(ClipData.newPlainText("path", one.path)) }); add("Properties" to { vm.dlg = D.Props(one) }) }
         Exts.active().forEach { e -> addAll(e.itemActs(vm, l)) }
     }
-    val hits = a.filter { fz(q, it.first) }
+    val hits = rk(q, a) { it.first }
     Dialog(x, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth(0.94f), shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
             Column {
@@ -187,7 +195,7 @@ private fun batchName(i: Item, n: Int, pat: String, find: String, rep: String, r
             withContext(Dispatchers.IO) { Native.lines(Native.sf("") { Native.indexQuery(q, 8, 1, "", vm.blocked().joinToString("\n")).ifEmpty { Native.search(vm.root, q, 60, vm.hidden, vm.blocked().joinToString("\n")) } }).map { Fs.item(File(it)) }.filter { it.dir }.take(8) }
         }
     }
-    val hits = all.filter { fz(q, it.title) }.take(10)
+    val hits = rk(q, all) { it.title }.take(10)
     Dialog(x, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth(0.94f), shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
             Column {
@@ -205,7 +213,7 @@ private fun batchName(i: Item, n: Int, pat: String, find: String, rep: String, r
     var q by remember { mutableStateOf("") }
     val rs by produceState(emptyList<String>(), q) {
         value = withContext(Dispatchers.IO) {
-            val rec = vm.st.recents().filter { File(it).isDirectory && fz(q, File(it).name) }.take(6)
+            val rec = rk(q, vm.st.recents().filter { File(it).isDirectory }) { File(it).name }.take(6)
             if (q.isBlank()) rec.take(12) else {
                 delay(50)
                 val ix = Native.lines(Native.sf("") { Native.indexQuery(q, 25, 1, "", vm.blocked().joinToString("\n")) }).ifEmpty { Native.lines(Native.sf("") { Native.search(vm.root, q, 60, vm.hidden, vm.blocked().joinToString("\n")) }).filter { File(it).isDirectory } }

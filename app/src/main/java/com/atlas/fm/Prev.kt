@@ -98,8 +98,19 @@ import java.io.File
 private val KW = setOf("fun", "val", "var", "class", "object", "interface", "if", "else", "for", "while", "when", "return", "import", "package", "def", "function", "const", "let", "public", "private", "protected", "static", "void", "int", "long", "float", "double", "boolean", "string", "true", "false", "null", "None", "True", "False", "new", "this", "self", "fn", "mut", "pub", "use", "struct", "enum", "impl", "match", "in", "is", "as", "try", "catch", "throw", "async", "await", "from", "with", "lambda", "elif", "except", "final", "override", "extends", "implements", "export", "default", "switch", "case", "break", "continue", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE", "TABLE")
 private val TOK = Regex("(/\\*[\\s\\S]*?\\*/|//[^\\n]*|<!--[\\s\\S]*?-->|(?m)^\\s*#[^\\n]*)|(\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*')|(\\b\\d+(?:\\.\\d+)?\\b)|(\\b[A-Za-z_][A-Za-z0-9_]*\\b)")
 
+private val KC = mapOf(1 to Color(0xFFC678DD), 2 to Color(0xFFE5C07B), 3 to Color(0xFFD19A66), 4 to Color(0xFF6AAB73), 5 to Color(0xFF7F8C8D), 6 to Color(0xFF56B6C2), 7 to Color(0xFF6AAB73), 8 to Color(0xFFE06C75), 9 to Color(0xFF61AFEF), 10 to Color(0xFFE06C75), 11 to Color(0xFFE5C07B), 12 to Color(0xFF61AFEF))
+
 fun highlight(t: String, ext: String): AnnotatedString {
-    if (t.length > 60_000 || ext in setOf("txt", "log", "csv", "tsv", "srt", "vtt")) return AnnotatedString(t)
+    if (t.length > 200_000 || ext in setOf("txt", "csv", "tsv", "srt", "vtt")) return AnnotatedString(t)
+    if (Native.ok) {
+        val sp = Native.sf("") { Native.highlight(t, ext) }
+        if (sp.isNotEmpty()) return buildAnnotatedString {
+            append(t)
+            sp.split(';').forEach { x -> val f = x.split(','); if (f.size == 3) { val c = KC[f[0].toIntOrNull()]; val a = f[1].toIntOrNull(); val b = f[2].toIntOrNull()
+                if (c != null && a != null && b != null && a < b && b <= t.length) addStyle(SpanStyle(color = c), a, b) } }
+        }
+    }
+    if (t.length > 60_000) return AnnotatedString(t)
     val cm = Color(0xFF7F8C8D); val st = Color(0xFF6AAB73); val nm = Color(0xFFD19A66); val kw = Color(0xFFC678DD)
     return buildAnnotatedString {
         append(t); var last = 0

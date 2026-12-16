@@ -50,7 +50,7 @@ fun Modifier.dragItems(vm: VM, i: Item, c: Context): Modifier = dragAndDropSourc
         val l = vm.selected()
         val cd = ClipData.newPlainText("atlas", "atlas:" + l.joinToString("\n") { it.path })
         @Suppress("DEPRECATION")
-        l.filter { !it.rem && !it.arc && !it.dir }.forEach { runCatching { cd.addItem(ClipData.Item(Fs.uri(c, it.file))) } }
+        l.filter { !it.rem && !it.arc && !it.dir && !it.path.startsWith("vlt://") }.forEach { runCatching { cd.addItem(ClipData.Item(Fs.uri(c, it.file))) } }
         startTransfer(DragAndDropTransferData(cd, null, View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ))
     }, onDrag = { _, _ -> }, onDragEnd = {}, onDragCancel = {})
 }

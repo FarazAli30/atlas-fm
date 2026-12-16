@@ -35,6 +35,7 @@ val TC = listOf(0xFFEF5350, 0xFFFFA726, 0xFFFFEE58, 0xFF66BB6A, 0xFF42A5F5, 0xFF
 val Ell = TextOverflow.Ellipsis
 
 fun ico(i: Item): Pair<ImageVector, Color> = when {
+    i.vault -> Icons.Default.Lock to Color(0xFF4DB6AC)
     i.dir -> Icons.Default.Folder to Color(0xFFFFB74D)
     i.ext in IMG -> Icons.Default.Image to Color(0xFF4DB6AC)
     i.ext in VID -> Icons.Default.Movie to Color(0xFFBA68C8)
@@ -54,6 +55,9 @@ fun viewIcon(v: V) = when (v) {
     V.Miller -> Icons.Default.ViewColumn
     V.Tree -> Icons.Default.AccountTree
 }
+
+/** Ranked fuzzy filter (Atlas nucleo matcher in the native core). */
+fun <T> rk(q: String, l: List<T>, key: (T) -> String): List<T> = if (q.isBlank()) l else Native.ranked(q, l.map(key)).mapNotNull { l.getOrNull(it) }
 
 fun fz(q: String, s: String): Boolean { var i = 0; for (c in s.lowercase()) if (i < q.length && c == q[i].lowercaseChar()) i++; return i == q.length }
 
@@ -122,12 +126,18 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                         val a = vm.acts().associateBy { it.id }
                         ids.mapNotNull { a[it] }.forEach { x -> DropdownMenuItem({ Text(x.title) }, { mm = false; x.run() }, trailingIcon = (vm.keys[x.id] ?: x.def)?.let { k -> { Text(k, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
                         if (arc) DropdownMenuItem({ Text("Extract archive") }, { mm = false; vm.extract(t.path) })
+                        if (vm.inVault()) {
+                            val sid = t.path.removePrefix("vlt://").substringBefore('/').toLongOrNull() ?: 0L
+                            DropdownMenuItem({ Text("Lock vault") }, { mm = false; vm.closeVault(sid) })
+                            DropdownMenuItem({ Text("Decrypt & restore folder") }, { mm = false; vm.restoreVault(sid) })
+                        }
                     }
                 }
             }
             if ((vm.sOn || t.q.isNotEmpty()) && t.sel.isEmpty()) {
                 OutlinedTextField(t.q, { vm.search(t, it) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp).onFocusChanged { vm.typing = it.isFocused },
-                    placeholder = { Text("Search in ${t.title} (includes subfolders)") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) })
+                    placeholder = { Text(if (vm.contentMode) "Search file contents in ${t.title}" else "Search in ${t.title} (includes subfolders)") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+                    trailingIcon = { FilterChip(vm.contentMode, { vm.contentMode = !vm.contentMode; vm.search(t, t.q) }, { Text("Contents") }, Modifier.padding(end = 6.dp)) })
                 if (t.q.isNotEmpty()) (t.results ?: emptyList()).firstOrNull()?.let { Peek(vm, it) }
             }
         }

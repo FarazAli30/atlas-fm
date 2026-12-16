@@ -1,4 +1,5 @@
 mod arc;
+mod bridge;
 mod idx;
 mod scan;
 use jni::{objects::{JClass, JString}, sys::{jboolean, jint, jlong, jstring}, JNIEnv};

@@ -72,7 +72,7 @@ private class SI(val title: String, val tags: String, val body: @Composable () -
             }
         },
         SI("About", "version native core") { Text(if (Native.ok) "Native core loaded" else "Native core not loaded", color = if (Native.ok) Color.Unspecified else MaterialTheme.colorScheme.error) }
-    ).filter { fz(q, it.title + " " + it.tags) }
+    ).let { rk(q, it) { s -> s.title + " " + s.tags } }
     Dialog(x, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.statusBarsPadding().navigationBarsPadding()) {
