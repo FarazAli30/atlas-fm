@@ -26,11 +26,12 @@ license = "AGPL-3.0-or-later"
 [lib]
 name = "atlas_core"
 crate-type = ["cdylib", "rlib"]
+doctest = false
 
 [features]
 default = ["sevenz"]
-sevenz = ["atlas-core/sevenz"]
-rar = ["atlas-core/rar"]
+sevenz = ["atlas-engine/sevenz"]
+rar = ["atlas-engine/rar"]
 
 [dependencies]
 jni = "0.21"
@@ -40,7 +41,7 @@ tar = "0.4"
 flate2 = "1"
 blake3 = { version = "1", features = ["pure"] }
 sevenz-rust = { version = "0.6", default-features = false }
-atlas-core = { path = "atlas/atlas-core", default-features = false, features = ["provider-host"] }
+atlas-engine = { package = "atlas-core", path = "atlas/atlas-core", default-features = false, features = ["provider-host"] }
 atlas-model = { workspace = true }
 anyhow = { workspace = true }
 

@@ -1,5 +1,5 @@
 //! JNI bridge to the vendored Atlas core (archives, vaults, content search, fuzzy ranking, syntax, conversions).
-use atlas_core::{convert, fs::archive, fs::preview::syntax, search::{content, fuzzy::FuzzyScorer}, vault};
+use atlas_engine::{convert, fs::archive, fs::preview::syntax, search::{content, fuzzy::FuzzyScorer}, vault};
 use jni::{objects::{JClass, JString}, sys::{jboolean, jint, jlong, jstring}, JNIEnv};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::{atomic::AtomicBool, Arc, Mutex}, time::Duration};
 
