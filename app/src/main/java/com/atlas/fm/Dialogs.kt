@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -149,6 +150,7 @@ private fun batchName(i: Item, n: Int, pat: String, find: String, rep: String, r
     })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun CtxMenu(vm: VM, l: List<Item>, x: () -> Unit) {
     val c = LocalContext.current; var q by remember { mutableStateOf("") }; val one = l.singleOrNull(); val arc = l.any { it.arc }; val loc = l.none { it.rem || it.arc }
     val cb = c.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -175,15 +177,54 @@ private fun batchName(i: Item, n: Int, pat: String, find: String, rep: String, r
         if (one != null) { add("Copy path" to { cb.setPrimaryClip(ClipData.newPlainText("path", one.path)) }); add("Properties" to { vm.dlg = D.Props(one) }) }
         Exts.active().forEach { e -> addAll(e.itemActs(vm, l)) }
     }
-    val hits = rk(q, a) { it.first }
-    Dialog(x, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.94f), shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
-            Column {
-                OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(12.dp).onFocusChanged { vm.typing = it.isFocused }, placeholder = { Text("Type to filter actions…") }, singleLine = true)
-                LazyColumn(Modifier.heightIn(max = 440.dp)) { items(hits) { (n, f) -> ListItem({ Text(n) }, Modifier.clickable { x(); f() }) } }
+    val hits = rk(q, a) { it.first }; val cs = MaterialTheme.colorScheme
+    ModalBottomSheet(x, containerColor = cs.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (one != null) { Ico(vm, one, 48.dp); Spacer(Modifier.width(14.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Text(one?.name ?: "${l.size} items selected", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = Ell)
+                    if (one != null) Text(listOf(if (one.dir) "" else Fs.fmt(one.size), Fs.date(one.mod)).filter { it.isNotEmpty() }.joinToString(" · "), fontSize = 12.sp, color = cs.onSurfaceVariant)
+                }
+            }
+            if (a.size > 12) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).onFocusChanged { vm.typing = it.isFocused }, shape = RoundedCornerShape(16.dp), placeholder = { Text("Filter actions") }, singleLine = true)
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = cs.outline)
+            LazyColumn(Modifier.heightIn(max = 460.dp), contentPadding = PaddingValues(8.dp)) {
+                items(hits) { (n, f) ->
+                    val col = if (n == "Delete") cs.error else cs.onSurface
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { x(); f() }.padding(14.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(aic(n), null, Modifier.size(22.dp), if (n == "Delete") cs.error else cs.onSurfaceVariant); Spacer(Modifier.width(16.dp)); Text(n, fontSize = 15.sp, color = col)
+                    }
+                }
             }
         }
     }
+}
+
+fun aic(n: String) = when {
+    n.startsWith("Open in new") || n.startsWith("Open with") -> Icons.Default.OpenInNew
+    n.startsWith("Open") -> Icons.Default.FolderOpen
+    n == "Quick Look" -> Icons.Default.Visibility
+    n.startsWith("Paste") -> Icons.Default.ContentPaste
+    n == "Copy path" -> Icons.Default.Link
+    n == "Copy" -> Icons.Default.ContentCopy
+    n == "Cut" -> Icons.Default.ContentCut
+    n == "Delete" -> Icons.Default.Delete
+    n.startsWith("Park") -> Icons.Default.Inbox
+    n == "Rename" || n == "Batch rename" -> Icons.Default.DriveFileRenameOutline
+    n.startsWith("Compress") -> Icons.Default.FolderZip
+    n.startsWith("Share") -> Icons.Default.Share
+    n == "Tag" -> Icons.Default.Label
+    n.startsWith("Convert") -> Icons.Default.Autorenew
+    n.startsWith("Use as") -> Icons.Default.Wallpaper
+    n.startsWith("Print") -> Icons.Default.Print
+    n.startsWith("Extract") -> Icons.Default.Unarchive
+    n.startsWith("Install") -> Icons.Default.Extension
+    n.startsWith("Unlock") -> Icons.Default.LockOpen
+    n.contains("favorite") -> Icons.Default.Star
+    n.startsWith("Encrypt") || n.contains("lock") -> Icons.Default.Lock
+    n == "Properties" -> Icons.Default.Info
+    else -> Icons.Default.Bolt
 }
 
 @Composable fun Palette(vm: VM, x: () -> Unit) {

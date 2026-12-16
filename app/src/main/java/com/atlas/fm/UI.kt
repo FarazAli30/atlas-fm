@@ -120,22 +120,10 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                 }
                 Box {
                     IconButton({ vmn = true }) { Icon(viewIcon(t.view), null) }
-                    DropdownMenu(vmn, { vmn = false }) { V.entries.forEach { v -> DropdownMenuItem({ Text(v.name) }, { vmn = false; vm.setView(v) }, leadingIcon = { Icon(viewIcon(v), null) }) } }
+                    Pop(vmn, { vmn = false }) { V.entries.forEach { v -> DropdownMenuItem({ Text(v.name) }, { vmn = false; vm.setView(v) }, leadingIcon = { Icon(viewIcon(v), null) }) } }
                 }
-                Box {
-                    IconButton({ mm = true }) { Icon(Icons.Default.MoreVert, null) }
-                    DropdownMenu(mm, { mm = false }) {
-                        val ids = listOf("palette", "jump", "sort", "hidden", "newtab", "reopen", "split", "profiles", "shelf", "undo", "selectall", "refresh", "treemap", "junk", "settings")
-                        val a = vm.acts().associateBy { it.id }
-                        ids.mapNotNull { a[it] }.forEach { x -> DropdownMenuItem({ Text(x.title) }, { mm = false; x.run() }, trailingIcon = (vm.keys[x.id] ?: x.def)?.let { k -> { Text(k, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } }) }
-                        if (arc) DropdownMenuItem({ Text("Extract archive") }, { mm = false; vm.extract(t.path) })
-                        if (vm.inVault()) {
-                            val sid = t.path.removePrefix("vlt://").substringBefore('/').toLongOrNull() ?: 0L
-                            DropdownMenuItem({ Text("Lock vault") }, { mm = false; vm.closeVault(sid) })
-                            DropdownMenuItem({ Text("Decrypt & restore folder") }, { mm = false; vm.restoreVault(sid) })
-                        }
-                    }
-                }
+                IconButton({ mm = true }) { Icon(Icons.Default.MoreVert, null) }
+                if (mm) MoreSheet(vm, arc) { mm = false }
             }
             if (t.sel.isEmpty()) NavBar(vm)
             if ((vm.sOn || t.q.isNotEmpty()) && t.sel.isEmpty()) {
@@ -226,7 +214,7 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
     var m by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton({ m = true }, shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 2.dp, 2.dp)) { Icon(Icons.Default.Add, null) }
-        DropdownMenu(m, { m = false }) {
+        Pop(m, { m = false }) {
             DropdownMenuItem({ Text("New folder") }, { m = false; vm.dlg = D.New(true) }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
             DropdownMenuItem({ Text("New file") }, { m = false; vm.dlg = D.New(false) }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
         }
@@ -328,6 +316,40 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                 Icon(Icons.Default.Folder, null, Modifier.size(15.dp), if (on) pr else MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(t.title, Modifier.padding(start = 6.dp).widthIn(max = 110.dp), maxLines = 1, overflow = Ell, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
                 Icon(Icons.Default.Close, null, Modifier.padding(start = 4.dp).size(18.dp).clip(CircleShape).clickable { vm.closeTab(pn, i) }.padding(2.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable fun Pop(e: Boolean, d: () -> Unit, c: @Composable ColumnScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    DropdownMenu(e, d, shape = RoundedCornerShape(18.dp), containerColor = cs.surfaceContainer, tonalElevation = 0.dp, shadowElevation = 12.dp, border = BorderStroke(1.dp, cs.outline), content = c)
+}
+
+@Composable fun MoreSheet(vm: VM, arc: Boolean, close: () -> Unit) {
+    val cs = MaterialTheme.colorScheme; val t = vm.tab; val a = vm.acts().associateBy { it.id }
+    fun go(id: String) { close(); a[id]?.run() }
+    val grid = listOf(Triple("palette", "Commands", Icons.Default.Terminal), Triple("jump", "Jump", Icons.Default.Bolt), Triple("newtab", "New tab", Icons.Default.Tab), Triple("split", "Split", Icons.Default.VerticalSplit),
+        Triple("sort", "Sort", Icons.Default.SwapVert), Triple("hidden", "Hidden", Icons.Default.Visibility), Triple("undo", "Undo", Icons.Default.Undo), Triple("refresh", "Refresh", Icons.Default.Refresh))
+    val rows = listOf(Triple("reopen", "Reopen closed tab", Icons.Default.History), Triple("selectall", "Select all", Icons.Default.SelectAll), Triple("treemap", "Disk space treemap", Icons.Default.Dashboard),
+        Triple("junk", "Junk & clutter cleanup", Icons.Default.CleaningServices), Triple("profiles", "Workspace profiles", Icons.Default.Layers), Triple("shelf", "Drop zone", Icons.Default.Inbox), Triple("settings", "Settings", Icons.Default.Settings))
+    ModalBottomSheet(close, containerColor = cs.surfaceContainer, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            grid.chunked(4).forEach { r -> Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { r.forEach { (id, l, ic) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { go(id) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(54.dp).background(cs.background, RoundedCornerShape(18.dp)), Alignment.Center) { Icon(ic, null, Modifier.size(24.dp), cs.primary) }
+                    Text(l, Modifier.padding(top = 6.dp), fontSize = 11.sp, maxLines = 1, color = cs.onSurfaceVariant)
+                } } } }
+            HorizontalDivider(Modifier.padding(vertical = 10.dp), color = cs.outline)
+            @Composable fun row(l: String, ic: ImageVector, f: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = f).padding(horizontal = 10.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ic, null, Modifier.size(22.dp), cs.onSurfaceVariant); Spacer(Modifier.width(16.dp)); Text(l, fontSize = 15.sp)
+            }
+            rows.forEach { (id, l, ic) -> if (a[id] != null) row(l, ic) { go(id) } }
+            if (arc) row("Extract archive", Icons.Default.Unarchive) { close(); vm.extract(t.path) }
+            if (vm.inVault()) {
+                val sid = t.path.removePrefix("vlt://").substringBefore('/').toLongOrNull() ?: 0L
+                row("Lock vault", Icons.Default.Lock) { close(); vm.closeVault(sid) }
+                row("Decrypt & restore folder", Icons.Default.LockOpen) { close(); vm.restoreVault(sid) }
             }
         }
     }

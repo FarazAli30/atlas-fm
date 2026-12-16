@@ -224,7 +224,7 @@ class VM(a: Application) : AndroidViewModel(a) {
     fun up() { parent(tab.path)?.let { go(it) } }
 
     fun previewable(i: Item) = !i.dir && !i.vault && (i.ext in IMG || i.ext in VID || i.ext in AUD || i.ext in TXT || i.ext == "pdf" || i.ext == "apk" || Exts.preview(i) != null || i.arc)
-    fun quick(i: Item) { pvList = all().filter { previewable(it) }; pv = i }
+    fun quick(i: Item) { val k: Collection<String>? = if (i.ext in IMG) IMG else if (i.ext in VID) VID else null; pvList = if (k != null) all().filter { it.ext in k && previewable(it) } else listOf(i); pv = i }
     fun tap(i: Item, c: Context) {
         if (tab.sel.isNotEmpty()) { hold(i); return }
         when {

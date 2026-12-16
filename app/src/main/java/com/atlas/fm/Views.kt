@@ -78,7 +78,7 @@ fun Modifier.dropTo(vm: VM, ctx: Context, hi: ((Boolean) -> Unit)? = null, dest:
 
 @Composable fun Ico(vm: VM, i: Item, s: Dp) {
     val c = LocalContext.current
-    Box(Modifier.size(s), Alignment.Center) {
+    Box(Modifier.size(s).clip(RoundedCornerShape(s * 0.22f)).background(MaterialTheme.colorScheme.surfaceContainer), Alignment.Center) {
         val pk = if (!i.rem && !i.arc && Exts.on("icons")) IconExt.pack.let { IconExt.iconFor(i) } else null
         val (v, col) = ico(i)
         when {
