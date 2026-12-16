@@ -66,13 +66,13 @@ private fun th(p: Pal): ColorScheme {
 
 private val SF = FontFamily.SansSerif
 val AtlasType = Typography(
-    headlineSmall = TextStyle(SF, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.4).sp),
-    titleMedium = TextStyle(SF, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = (-0.2).sp),
-    bodyLarge = TextStyle(SF, fontSize = 15.sp, letterSpacing = (-0.1).sp),
-    bodyMedium = TextStyle(SF, fontSize = 14.sp, letterSpacing = (-0.1).sp),
-    labelLarge = TextStyle(SF, fontWeight = FontWeight.Medium, fontSize = 13.sp),
-    labelMedium = TextStyle(SF, fontWeight = FontWeight.Medium, fontSize = 12.sp),
-    labelSmall = TextStyle(SF, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.2.sp)
+    headlineSmall = TextStyle(fontFamily = SF, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.4).sp),
+    titleMedium = TextStyle(fontFamily = SF, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = (-0.2).sp),
+    bodyLarge = TextStyle(fontFamily = SF, fontSize = 15.sp, letterSpacing = (-0.1).sp),
+    bodyMedium = TextStyle(fontFamily = SF, fontSize = 14.sp, letterSpacing = (-0.1).sp),
+    labelLarge = TextStyle(fontFamily = SF, fontWeight = FontWeight.Medium, fontSize = 13.sp),
+    labelMedium = TextStyle(fontFamily = SF, fontWeight = FontWeight.Medium, fontSize = 12.sp),
+    labelSmall = TextStyle(fontFamily = SF, fontWeight = FontWeight.Medium, fontSize = 11.sp, letterSpacing = 0.2.sp)
 )
 val AtlasShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
