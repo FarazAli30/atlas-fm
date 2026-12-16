@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,7 +37,7 @@ val Ell = TextOverflow.Ellipsis
 
 fun ico(i: Item): Pair<ImageVector, Color> = when {
     i.vault -> Icons.Default.Lock to Color(0xFF4DB6AC)
-    i.dir -> Icons.Default.Folder to Color(0xFFFFB74D)
+    i.dir -> Icons.Default.Folder to Color(0xFF8793AD)
     i.ext in IMG -> Icons.Default.Image to Color(0xFF4DB6AC)
     i.ext in VID -> Icons.Default.Movie to Color(0xFFBA68C8)
     i.ext in AUD -> Icons.Default.MusicNote to Color(0xFFF06292)
@@ -107,14 +108,16 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
 @Composable fun Chrome(vm: VM, menu: () -> Unit) {
     val t = vm.tab; var vmn by remember { mutableStateOf(false) }; var mm by remember { mutableStateOf(false) }
     val arc = t.path.contains("!/")
-    Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.background) {
         Column(Modifier.statusBarsPadding()) {
-            if (t.sel.isNotEmpty()) SelBar(vm) else Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (t.sel.isNotEmpty()) SelBar(vm) else Row(Modifier.fillMaxWidth().height(52.dp).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(menu) { Icon(Icons.Default.Menu, null) }
-                IconButton({ vm.back() }, enabled = t.back.isNotEmpty()) { Icon(Icons.Default.ArrowBack, null) }
-                IconButton({ vm.up() }) { Icon(Icons.Default.ArrowUpward, null) }
-                Crumbs(vm, Modifier.weight(1f))
-                IconButton({ vm.sOn = !vm.sOn; if (!vm.sOn) vm.search(t, "") }) { Icon(Icons.Default.Search, null) }
+                Row(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable { vm.sOn = !vm.sOn; if (!vm.sOn) vm.search(t, "") }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (t.q.isEmpty()) "Search ${t.title}" else t.q, maxLines = 1, overflow = Ell, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Box {
                     IconButton({ vmn = true }) { Icon(viewIcon(t.view), null) }
                     DropdownMenu(vmn, { vmn = false }) { V.entries.forEach { v -> DropdownMenuItem({ Text(v.name) }, { vmn = false; vm.setView(v) }, leadingIcon = { Icon(viewIcon(v), null) }) } }
@@ -134,13 +137,25 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                     }
                 }
             }
+            if (t.sel.isEmpty()) NavBar(vm)
             if ((vm.sOn || t.q.isNotEmpty()) && t.sel.isEmpty()) {
-                OutlinedTextField(t.q, { vm.search(t, it) }, Modifier.fillMaxWidth().padding(horizontal = 8.dp).onFocusChanged { vm.typing = it.isFocused },
-                    placeholder = { Text(if (vm.contentMode) "Search file contents in ${t.title}" else "Search in ${t.title} (includes subfolders)") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
+                OutlinedTextField(t.q, { vm.search(t, it) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).onFocusChanged { vm.typing = it.isFocused },
+                    shape = RoundedCornerShape(16.dp), placeholder = { Text(if (vm.contentMode) "Search file contents in ${t.title}" else "Search in ${t.title} (includes subfolders)") }, singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = { FilterChip(vm.contentMode, { vm.contentMode = !vm.contentMode; vm.search(t, t.q) }, { Text("Contents") }, Modifier.padding(end = 6.dp)) })
                 if (t.q.isNotEmpty()) (t.results ?: emptyList()).firstOrNull()?.let { Peek(vm, it) }
             }
         }
+    }
+}
+
+@Composable fun NavBar(vm: VM) {
+    val t = vm.tab; val on = MaterialTheme.colorScheme.onSurface; val off = MaterialTheme.colorScheme.onSurface.copy(alpha = .3f)
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp).height(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer), verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ vm.back() }, Modifier.size(38.dp), enabled = t.back.isNotEmpty()) { Icon(Icons.Default.ArrowBack, null, Modifier.size(18.dp), if (t.back.isNotEmpty()) on else off) }
+        IconButton({ vm.up() }, Modifier.size(38.dp)) { Icon(Icons.Default.ArrowUpward, null, Modifier.size(18.dp)) }
+        val f = t.path in vm.favs
+        IconButton({ vm.fav(t.path) }, Modifier.size(38.dp)) { Icon(if (f) Icons.Default.Star else Icons.Default.StarBorder, null, Modifier.size(18.dp), if (f) MaterialTheme.colorScheme.primary else on) }
+        Crumbs(vm, Modifier.weight(1f))
     }
 }
 
@@ -149,8 +164,8 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
     LaunchedEffect(p) { ls.scrollToItem(segs.lastIndex.coerceAtLeast(0)) }
     LazyRow(m, ls, verticalAlignment = Alignment.CenterVertically) {
         itemsIndexed(segs) { i, s -> Row(verticalAlignment = Alignment.CenterVertically) {
-            if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp))
-            Text(s.first, Modifier.clip(RoundedCornerShape(6.dp)).dropTo(vm, c) { s.second }.clickable { vm.go(s.second) }.padding(horizontal = 6.dp, vertical = 8.dp), maxLines = 1,
+            if (i > 0) Icon(Icons.Default.ChevronRight, null, Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f))
+            Text(s.first, Modifier.clip(RoundedCornerShape(6.dp)).dropTo(vm, c) { s.second }.clickable { vm.go(s.second) }.padding(horizontal = 6.dp, vertical = 8.dp), maxLines = 1, fontSize = 14.sp, fontWeight = if (i == segs.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (i == segs.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         } }
     }
@@ -175,7 +190,7 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
 
 @Composable fun Bottom(vm: VM) {
     val t = vm.tab
-    Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.background) {
         Column(Modifier.navigationBarsPadding()) {
             vm.prog?.let { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +206,17 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                 TextButton({ vm.clip = emptyList() }) { Text("Cancel") }
                 Button({ vm.paste() }) { Text("Paste here") }
             }
-            Text("${(t.results ?: t.items).size} items" + (if (t.sel.isNotEmpty()) " · ${t.sel.size} selected" else "") + (if (Idx.busy) " · indexing…" else ""), Modifier.padding(horizontal = 12.dp, vertical = 4.dp), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val l = t.results ?: t.items; val nd = l.count { it.dir }; val mu = MaterialTheme.colorScheme.onSurfaceVariant
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Folder, null, Modifier.size(14.dp), mu); Text(" $nd", fontSize = 12.sp, color = mu)
+                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Default.Description, null, Modifier.size(14.dp), mu); Text(" ${l.size - nd}", fontSize = 12.sp, color = mu)
+                }
+                Spacer(Modifier.weight(1f))
+                val x = (if (t.sel.isNotEmpty()) "${t.sel.size} selected" else "") + (if (Idx.busy) (if (t.sel.isNotEmpty()) " · " else "") + "indexing…" else "")
+                if (x.isNotEmpty()) Text(x, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
@@ -200,7 +225,7 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
     if (vm.tab.path.contains("!/")) return
     var m by remember { mutableStateOf(false) }
     Box {
-        FloatingActionButton({ m = true }) { Icon(Icons.Default.Add, null) }
+        FloatingActionButton({ m = true }, shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 2.dp, 2.dp)) { Icon(Icons.Default.Add, null) }
         DropdownMenu(m, { m = false }) {
             DropdownMenuItem({ Text("New folder") }, { m = false; vm.dlg = D.New(true) }, leadingIcon = { Icon(Icons.Default.CreateNewFolder, null) })
             DropdownMenuItem({ Text("New file") }, { m = false; vm.dlg = D.New(false) }, leadingIcon = { Icon(Icons.Default.NoteAdd, null) })
@@ -208,26 +233,36 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
     }
 }
 
+@Composable fun Sec(t: String) = Text(t, Modifier.padding(24.dp, 18.dp, 24.dp, 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
 @Composable fun Drawer(vm: VM, close: () -> Unit) {
     val c = LocalContext.current
     fun go(p: String) { vm.go(p); close() }
     val m = Modifier.padding(horizontal = 12.dp)
     @Composable fun item(n: String, ic: ImageVector, p: String? = null, f: () -> Unit) {
-        NavigationDrawerItem({ Text(n, maxLines = 1, overflow = Ell) }, false, f, (if (p != null) m.dropTo(vm, c) { p } else m), icon = { Icon(ic, null) })
+        val sel = p != null && p == vm.tab.path; val pr = MaterialTheme.colorScheme.primary
+        NavigationDrawerItem({ Text(n, maxLines = 1, overflow = Ell, fontSize = 14.sp) }, sel, f, (if (p != null) m.dropTo(vm, c) { p } else m).height(46.dp), icon = { Icon(ic, null, Modifier.size(20.dp)) },
+            shape = RoundedCornerShape(12.dp), colors = NavigationDrawerItemDefaults.colors(selectedContainerColor = pr.copy(alpha = .16f), selectedIconColor = pr, selectedTextColor = MaterialTheme.colorScheme.onSurface))
     }
-    ModalDrawerSheet {
+    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background, drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp), windowInsets = WindowInsets.statusBars.union(WindowInsets.navigationBars)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text("Atlas", Modifier.padding(20.dp), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-            Fs.vols(c).forEach { (n, p) ->
-                val (tot, av) = Fs.space(p)
-                NavigationDrawerItem({
-                    Column {
-                        Text(n)
-                        if (tot > 0) { LinearProgressIndicator({ 1f - av.toFloat() / tot }, Modifier.fillMaxWidth().padding(top = 4.dp)); Text("${Fs.fmt(av)} free of ${Fs.fmt(tot)}", fontSize = 11.sp) }
-                    }
-                }, false, { go(p) }, m.dropTo(vm, c) { p }, icon = { Icon(Icons.Default.SdStorage, null) })
+            Row(Modifier.padding(20.dp, 20.dp, 20.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Text("A", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary) }
+                Spacer(Modifier.width(12.dp)); Text("Atlas", style = MaterialTheme.typography.headlineSmall)
             }
-            Text("Connections", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            Fs.vols(c).forEach { (n, p) ->
+                val (tot, av) = Fs.space(p); val sel = vm.tab.path == p
+                Column(m.padding(vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) MaterialTheme.colorScheme.primary.copy(alpha = .16f) else MaterialTheme.colorScheme.surfaceContainer)
+                    .dropTo(vm, c) { p }.clickable { go(p) }.padding(14.dp, 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.SdStorage, null, Modifier.size(18.dp)); Spacer(Modifier.width(10.dp))
+                        Text(n, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        if (tot > 0) Text("${Fs.fmt(av)} free", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (tot > 0) LinearProgressIndicator({ 1f - av.toFloat() / tot }, Modifier.fillMaxWidth().padding(top = 10.dp).height(4.dp).clip(CircleShape), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.outline, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {})
+                }
+            }
+            Sec("Connections")
             vm.conns.forEach { cn ->
                 val s = vm.mst[cn.id]
                 ListItem({ Text(cn.name, maxLines = 1, overflow = Ell) }, Modifier.padding(horizontal = 12.dp).clip(RoundedCornerShape(28.dp)).dropTo(vm, c) { RP.make(cn.id, "") }.combinedClickable(onClick = { vm.openConn(cn); close() }, onLongClick = { vm.dlg = D.Conn(cn) }),
@@ -236,19 +271,19 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent))
             }
             item("Add connection", Icons.Default.Add) { vm.dlg = D.Conn(null); close() }
-            Text("Places", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            Sec("Places")
             listOf("Downloads" to Environment.DIRECTORY_DOWNLOADS, "Camera" to Environment.DIRECTORY_DCIM, "Pictures" to Environment.DIRECTORY_PICTURES,
                 "Music" to Environment.DIRECTORY_MUSIC, "Movies" to Environment.DIRECTORY_MOVIES, "Documents" to Environment.DIRECTORY_DOCUMENTS).forEach { (n, e) ->
                 val p = Environment.getExternalStoragePublicDirectory(e).path
                 item(n, Icons.Default.Folder, p) { go(p) }
             }
-            if (vm.favs.isNotEmpty()) Text("Favorites", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            if (vm.favs.isNotEmpty()) Sec("Favorites")
             vm.favs.forEach { p -> item(p.substringAfterLast('/'), Icons.Default.Star, p) { go(p) } }
-            if (vm.locks.isNotEmpty()) Text("Private vaults", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            if (vm.locks.isNotEmpty()) Sec("Private vaults")
             vm.locks.forEach { p -> item(p.substringAfterLast('/'), Icons.Default.Lock) { go(p) } }
-            Text("Tags", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            Sec("Tags")
             Row(Modifier.padding(horizontal = 20.dp)) { TC.forEachIndexed { n, col -> Box(Modifier.padding(end = 10.dp).size(28.dp).background(col, CircleShape).clickable { vm.byTag(n); close() }) } }
-            Text("Tools", Modifier.padding(20.dp, 12.dp), style = MaterialTheme.typography.labelLarge)
+            Sec("Tools")
             item("Disk space treemap", Icons.Default.Dashboard) { vm.scr = "treemap"; close() }
             item("Junk & clutter cleanup", Icons.Default.CleaningServices) { vm.scr = "junk"; close() }
             item("Duplicate finder", Icons.Default.FileCopy) { vm.scr = "dupes"; close() }
@@ -279,18 +314,20 @@ fun crumbs(p: String, root: String, vm: VM? = null): List<Pair<String, String>> 
 
 @Composable fun TabsRow(vm: VM, pn: Pane) {
     if (pn.tabs.size < 2) return
-    val c = LocalContext.current
-    ScrollableTabRow(pn.cur, edgePadding = 4.dp, divider = {}, containerColor = Color.Transparent) {
+    val c = LocalContext.current; val pr = MaterialTheme.colorScheme.primary; val sh = RoundedCornerShape(12.dp)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         pn.tabs.forEachIndexed { i, t ->
-            Tab(i == pn.cur, { pn.cur = i; vm.ap = vm.panes.indexOf(pn) }, Modifier.dropTo(vm, c) { t.path }) {
-                Row(Modifier.pointerInput(i, vm.panes.size) {
+            val on = i == pn.cur
+            Row(Modifier.clip(sh).background(if (on) pr.copy(alpha = .16f) else MaterialTheme.colorScheme.surfaceContainer).then(if (on) Modifier.border(1.dp, pr.copy(alpha = .6f), sh) else Modifier)
+                .dropTo(vm, c) { t.path }.clickable { pn.cur = i; vm.ap = vm.panes.indexOf(pn) }
+                .pointerInput(i, vm.panes.size) {
                     var dx = 0f; var dy = 0f
                     detectDragGesturesAfterLongPress(onDragStart = { dx = 0f; dy = 0f }, onDrag = { _, o -> dx += o.x; dy += o.y },
                         onDragEnd = { if (abs(dx) > 160 || abs(dy) > 90) vm.dragSplit(pn, i, abs(dx) > abs(dy)) })
-                }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.title, Modifier.widthIn(max = 120.dp), maxLines = 1, overflow = Ell)
-                    Icon(Icons.Default.Close, null, Modifier.padding(start = 6.dp).size(16.dp).clickable { vm.closeTab(pn, i) })
-                }
+                }.padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Folder, null, Modifier.size(15.dp), if (on) pr else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(t.title, Modifier.padding(start = 6.dp).widthIn(max = 110.dp), maxLines = 1, overflow = Ell, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                Icon(Icons.Default.Close, null, Modifier.padding(start = 4.dp).size(18.dp).clip(CircleShape).clickable { vm.closeTab(pn, i) }.padding(2.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

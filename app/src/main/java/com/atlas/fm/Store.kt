@@ -17,7 +17,7 @@ class Store(c: Context) {
         get() = p.getString("s", "Name")!!
         set(x) { p.edit().putString("s", x).apply() }
     var theme: Int
-        get() = p.getInt("th", 0)
+        get() = p.getInt("th", 8)
         set(x) { p.edit().putInt("th", x).apply() }
     var hidden: Boolean
         get() = p.getBoolean("h", false)

@@ -30,6 +30,7 @@ import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,23 +93,23 @@ fun Modifier.dropTo(vm: VM, ctx: Context, hi: ((Boolean) -> Unit)? = null, dest:
 }
 
 @Composable fun Cell(vm: VM, t: Tb, i: Item) {
-    val s = i.path in t.sel; val c = LocalContext.current; var hi by remember { mutableStateOf(false) }
-    Column(Modifier.padding(3.dp).clip(RoundedCornerShape(12.dp))
-        .background(if (s || hi) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+    val s = i.path in t.sel; val c = LocalContext.current; var hi by remember { mutableStateOf(false) }; val cs = MaterialTheme.colorScheme
+    Column(Modifier.padding(3.dp).clip(RoundedCornerShape(14.dp))
+        .background(if (s) cs.primary else if (hi) cs.primaryContainer else Color.Transparent)
         .then(if (i.dir) Modifier.dropTo(vm, c, { hi = it }) { i.path } else Modifier)
         .then(if (i.arc) Modifier else Modifier.dragItems(vm, i, c))
         .clickable { vm.tap(i, c) }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Ico(vm, i, 72.dp)
-        Text(i.name, Modifier.padding(top = 4.dp), maxLines = 2, overflow = Ell, fontSize = 12.sp, textAlign = TextAlign.Center)
+        Ico(vm, i, 76.dp)
+        Text(i.name, Modifier.padding(top = 6.dp), maxLines = 2, overflow = Ell, fontSize = 12.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, color = if (s) cs.onPrimary else cs.onSurface)
     }
 }
 
 @Composable fun Rw(vm: VM, i: Item, s: Boolean, det: Boolean, pad: Int = 0, lead: @Composable () -> Unit = {}, click: () -> Unit) {
     val c = LocalContext.current; var hi by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(if (s || hi) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp).clip(RoundedCornerShape(12.dp)).background(if (s || hi) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
         .then(if (i.dir) Modifier.dropTo(vm, c, { hi = it }) { i.path } else Modifier)
         .then(if (i.arc) Modifier else Modifier.dragItems(vm, i, c))
-        .clickable(onClick = click).padding(start = (8 + pad * 16).dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        .clickable(onClick = click).padding(start = (8 + pad * 16).dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         lead(); Ico(vm, i, 40.dp); Spacer(Modifier.width(12.dp))
         if (det) {
             Text(i.name, Modifier.weight(1f), maxLines = 1, overflow = Ell)
@@ -122,7 +123,7 @@ fun Modifier.dropTo(vm: VM, ctx: Context, hi: ((Boolean) -> Unit)? = null, dest:
 }
 
 @Composable fun Hd(vm: VM, n: String, s: Srt, m: Modifier) {
-    Text(n + if (vm.sort == s) (if (vm.asc) " ▲" else " ▼") else "", m.clickable { vm.setSort(s, if (vm.sort == s) !vm.asc else true) }.padding(vertical = 8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+    Text(n + if (vm.sort == s) (if (vm.asc) " ▲" else " ▼") else "", m.clickable { vm.setSort(s, if (vm.sort == s) !vm.asc else true) }.padding(vertical = 8.dp), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (vm.sort == s) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable fun Peek(vm: VM, i: Item) {
@@ -142,7 +143,9 @@ fun Modifier.dropTo(vm: VM, ctx: Context, hi: ((Boolean) -> Unit)? = null, dest:
 @Composable fun FileView(vm: VM, t: Tb) {
     val c = LocalContext.current; val l = t.results ?: t.items
     if (t.view == V.Miller && t.results == null) { Miller(vm, t); return }
-    if (l.isEmpty() && !(t.view == V.Tree && t.results == null)) { Box(Modifier.fillMaxSize(), Alignment.Center) { Text(if (t.loading) "Loading…" else "Empty", color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
+    if (l.isEmpty() && !(t.view == V.Tree && t.results == null)) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!t.loading) Icon(Icons.Default.FolderOpen, null, Modifier.size(56.dp), MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .4f))
+            Text(if (t.loading) "Loading…" else "This folder is empty", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) } }; return }
     when {
         t.view == V.Tree && t.results == null -> LazyColumn(Modifier.fillMaxSize()) {
             items(t.tree, key = { it.first.path }) { (i, d) ->
@@ -157,7 +160,7 @@ fun Modifier.dropTo(vm: VM, ctx: Context, hi: ((Boolean) -> Unit)? = null, dest:
         }
         else -> LazyColumn(Modifier.fillMaxSize()) {
             if (t.view == V.Details) stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Row(Modifier.fillMaxWidth().padding(start = 60.dp, end = 12.dp)) { Hd(vm, "Name", Srt.Name, Modifier.weight(1f)); Hd(vm, "Size", Srt.Size, Modifier.width(64.dp)); Hd(vm, "Modified", Srt.Date, Modifier.width(96.dp)) } }
+                Surface(color = MaterialTheme.colorScheme.background) { Row(Modifier.fillMaxWidth().padding(start = 66.dp, end = 12.dp)) { Hd(vm, "Name", Srt.Name, Modifier.weight(1f)); Hd(vm, "Size", Srt.Size, Modifier.width(64.dp)); Hd(vm, "Modified", Srt.Date, Modifier.width(96.dp)) } }
             }
             items(l, key = { it.path }) { i -> Rw(vm, i, i.path in t.sel, t.view == V.Details, click = { vm.tap(i, c) }) }
         }

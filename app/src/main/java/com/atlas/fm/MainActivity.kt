@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun Perm(go: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Folder, null, Modifier.size(72.dp), Color(0xFFFFB74D))
+        Icon(Icons.Default.Folder, null, Modifier.size(72.dp), MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(16.dp))
         Text("Atlas needs all files access", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
